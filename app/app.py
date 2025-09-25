@@ -14,7 +14,7 @@ st.set_page_config(
 
 # --- API URL ---
 # This should be updated to your deployed Render URL in the final step
-API_URL = "http://127.0.0.1:8000/predict"
+API_URL = "https://bpm-prediction-engine.onrender.com/predict"
 
 # --- UI Elements ---
 st.title("🎵 BPM Prediction Engine")
