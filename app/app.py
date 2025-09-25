@@ -45,7 +45,7 @@ if uploaded_file is not None:
                 api_url_with_param = f"{API_URL}?model_type={model_param}"
 
                 try:
-                    response = requests.post(api_url_with_param, files=files, timeout=60)
+                    response = requests.post(api_url_with_param, files=files, timeout=300)
                     
                     if response.status_code == 200:
                         result = response.json()
