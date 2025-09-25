@@ -1,0 +1,14 @@
+# Python Virtual Environment
+/venv
+
+# Python Cache & Compiled Files
+__pycache__/
+*.pyc
+
+# IDE and Editor Folders
+.vscode/
+.idea/
+
+# OS-generated files
+.DS_Store
+Thumbs.db
