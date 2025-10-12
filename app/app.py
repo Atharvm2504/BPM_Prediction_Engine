@@ -12,9 +12,9 @@ st.set_page_config(
 
 # --- API URLs ---
 # FOR LOCAL TESTING:
-ANALYZE_API_URL = "http://127.0.0.1:8000/analyze"
+# ANALYZE_API_URL = "http://127.0.0.1:8000/analyze"
 # FOR DEPLOYMENT:
-#ANALYZE_API_URL = "https://bpm-prediction-engine.onrender.com/analyze"
+ANALYZE_API_URL = "https://bpm-prediction-engine.onrender.com/analyze"
 
 # --- NEW ---
 # A dictionary to hold the descriptions for our Smart Tags.
