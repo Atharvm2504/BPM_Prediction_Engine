@@ -1,9 +1,7 @@
 import streamlit as st
 import requests
-import librosa
-import librosa.display
-import matplotlib.pyplot as plt
-import numpy as np
+import pandas as pd
+import altair as alt
 
 # --- Page Configuration ---
 st.set_page_config(
@@ -12,78 +10,93 @@ st.set_page_config(
     layout="wide"
 )
 
-# --- API URL ---
-# This should be updated to your deployed Render URL in the final step
-API_URL = "https://bpm-prediction-engine.onrender.com/predict"
+# --- API URLs ---
+# FOR LOCAL TESTING:
+ANALYZE_API_URL = "http://127.0.0.1:8000/analyze"
+# FOR DEPLOYMENT:
+#ANALYZE_API_URL = "https://bpm-prediction-engine.onrender.com/analyze"
+
+# --- NEW ---
+# A dictionary to hold the descriptions for our Smart Tags.
+# This makes the code clean and easy to update.
+TAG_DESCRIPTIONS = {
+    "Consistent Drive 🚗": "This track maintains a steady, unwavering tempo from start to finish. Perfect for running, focusing, or steady-state workouts.",
+    "Dynamic Peaks (Intervals) 🎢": "This song has significant changes in energy, with clear high and low-tempo sections. Ideal for High-Intensity Interval Training (HIIT) or dynamic workouts.",
+    "Builds Up crescendo": "This track starts at a lower energy level and gradually increases in tempo and intensity, creating a sense of progression. Great for motivational playlists or creating tension in videos.",
+    "Slow Intro / Fast Chorus 🤫→🎉": "This song begins with a slow, calm introduction before suddenly jumping to a high-energy chorus. A classic structure used by DJs for exciting transitions.",
+    "Energy Drop / Breakdown ⏸️": "This track features a distinct section in the middle where the beat drops out or the tempo slows down significantly, providing a brief rest before building back up.",
+    "Mixed Energy 🎶": "This song has moderate tempo variations but doesn't fit a specific dynamic structure like a build-up or interval.",
+    "Short Clip": "The audio was too short for a full dynamic analysis, so a single overall BPM was calculated."
+}
 
 # --- UI Elements ---
 st.title("🎵 BPM Prediction Engine")
-st.markdown("Upload an audio file (.wav, .mp3) to predict its tempo (Beats Per Minute). You can choose between a classic Machine Learning model and a Deep Learning model.")
+st.markdown("""
+Upload an audio file to get a deep analysis of its tempo. Our engine provides:
+- An **average BPM** for the whole track.
+- A **"Smart Tag"** describing the song's energy structure.
+- A **"Tempo Flow"** graph showing how the BPM changes over time.
+""")
 
-col1, col2 = st.columns([1, 2])
-
-with col1:
-    st.subheader("Controls")
-    model_choice = st.radio(
-        "Choose a Prediction Model:",
-        ('Random Forest (ML)', 'CNN-RNN (Deep Learning)'),
-        horizontal=True
-    )
-    uploaded_file = st.file_uploader("Upload your audio file", type=["wav", "mp3", "ogg"])
+st.subheader("Upload Your Audio File")
+uploaded_file = st.file_uploader("Choose a .wav or .mp3 file", type=["wav", "mp3", "ogg"])
 
 if uploaded_file is not None:
-    with col2:
-        st.subheader("Audio Analysis")
-        st.audio(uploaded_file, format='audio/wav')
+    st.audio(uploaded_file, format='audio/wav')
 
-        # Prediction button
-        if st.button("Predict BPM"):
-            model_param = "ml" if model_choice == 'Random Forest (ML)' else "dl"
+    if st.button("Analyze Tempo Journey", type="primary"):
+        with st.spinner("Performing dynamic tempo analysis... This may take a moment."):
+            files = {'file': (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
+            
+            try:
+                response = requests.post(ANALYZE_API_URL, files=files, timeout=300)
+                
+                if response.status_code == 200:
+                    results = response.json()
+                    st.success("Analysis Complete!")
 
-            with st.spinner(f"Analyzing with the {model_choice} model... This may take a moment."):
-                files = {'file': (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
-                api_url_with_param = f"{API_URL}?model_type={model_param}"
-
-                try:
-                    response = requests.post(api_url_with_param, files=files, timeout=300)
+                    col1, col2 = st.columns(2)
+                    col1.metric(label="Average BPM", value=f"{results.get('average_bpm', 0):.2f}")
                     
-                    if response.status_code == 200:
-                        result = response.json()
+                    smart_tag = results.get('smart_tag', 'N/A')
+                    col2.metric(label="Smart Tag", value=smart_tag)
 
-                        # ADDED: This line helps with debugging by showing the exact API response.
-                        st.write("Debug: Data received from API:", result)
+                    # --- NEW --- Display the description for the specific tag found
+                    tag_description = TAG_DESCRIPTIONS.get(smart_tag, "No description available for this tag.")
+                    st.info(tag_description, icon="💡")
 
-                        # ADDED: Check if the expected key exists before trying to access it.
-                        if "predicted_bpm" in result:
-                            predicted_bpm = result.get("predicted_bpm")
-                            model_used = result.get("model_used")
-                            st.metric(label=f"Predicted BPM ({model_used})", value=f"{predicted_bpm}")
-                            st.success("Prediction successful!")
-                        else:
-                            st.error(f"API returned a success status, but the 'predicted_bpm' key was not found. Response: {result}")
+                    st.subheader("Tempo Flow Graph")
+                    
+                    tempo_flow_data = results.get('tempo_flow', [])
+                    if tempo_flow_data and len(tempo_flow_data) > 1:
+                        time_steps = [i * 10 for i in range(len(tempo_flow_data))]
+                        df = pd.DataFrame({'Time (seconds)': time_steps, 'BPM': tempo_flow_data})
+                        
+                        chart = alt.Chart(df).mark_line(
+                            point=alt.OverlayMarkDef(color="red", size=50),
+                            strokeWidth=3
+                        ).encode(
+                            x=alt.X('Time (seconds)', axis=alt.Axis(title='Time (s)', labelAngle=0)),
+                            y=alt.Y('BPM', scale=alt.Scale(zero=False), axis=alt.Axis(title='Beats Per Minute')),
+                            tooltip=['Time (seconds)', 'BPM']
+                        ).properties(
+                            title="BPM Variation Over Time"
+                        ).interactive()
+                        
+                        st.altair_chart(chart, use_container_width=True)
+                    elif tempo_flow_data:
+                         st.info("This is a short clip with a single predicted BPM.")
                     else:
-                        st.error(f"Error from API: {response.status_code} - {response.text}")
-                except requests.exceptions.RequestException as e:
-                    st.error(f"Could not connect to the API. Please ensure the backend is running. Error: {e}")
+                        st.warning("Could not generate a Tempo Flow graph.")
 
-        st.subheader("Visualizations")
-        # To avoid re-reading the file, use the uploaded_file object directly
-        y, sr = librosa.load(uploaded_file, sr=None)
+                    # --- NEW --- Add an expandable section for all tag definitions
+                    with st.expander("Learn more about what each Smart Tag means"):
+                        for tag, desc in TAG_DESCRIPTIONS.items():
+                            st.markdown(f"**{tag}:** {desc}")
 
-        # Waveform Plot
-        fig_wave, ax_wave = plt.subplots()
-        librosa.display.waveshow(y, sr=sr, ax=ax_wave)
-        ax_wave.set_title('Audio Waveform')
-        ax_wave.set_xlabel('Time')
-        ax_wave.set_ylabel('Amplitude')
-        st.pyplot(fig_wave)
+                else:
+                    st.error(f"Error from API: {response.status_code} - {response.text}")
 
-        # Spectrogram Plot
-        fig_spec, ax_spec = plt.subplots()
-        D = librosa.stft(y)
-        DB = librosa.amplitude_to_db(np.abs(D), ref=np.max)
-        librosa.display.specshow(DB, sr=sr, x_axis='time', y_axis='log', ax=ax_spec)
-        ax_spec.set_title('Spectrogram')
-        ax_spec.set_xlabel('Time')
-        ax_spec.set_ylabel('Frequency (Hz)')
-        st.pyplot(fig_spec)
+            except requests.exceptions.RequestException as e:
+                st.error(f"Could not connect to the API. Please ensure the backend is running. Error: {e}")
+
